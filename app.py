@@ -4,13 +4,6 @@ from datetime import datetime
 
 import streamlit as st
 
-<<<<<<< HEAD
-from main1 import Bank
-
-MAX_DEPOSIT = 10000
-
-=======
->>>>>>> 64c5288 (new files added)
 st.set_page_config(page_title="Bank", page_icon="🏦", layout="centered")
 
 MAX_DEPOSIT = 10000
