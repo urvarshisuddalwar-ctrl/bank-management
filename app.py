@@ -1,6 +1,6 @@
 import streamlit as st
 
-from main import Bank
+from main1 import Bank
 
 MAX_DEPOSIT = 10000
 
