@@ -1,31 +1,53 @@
+import random
+import string
+from datetime import datetime
+
 import streamlit as st
 
+<<<<<<< HEAD
 from main1 import Bank
 
 MAX_DEPOSIT = 10000
 
+=======
+>>>>>>> 64c5288 (new files added)
 st.set_page_config(page_title="Bank", page_icon="🏦", layout="centered")
 
-st.markdown(
-    """
-    <style>
-      .block-container { max-width: 760px; padding-top: 2rem; }
-      .balance-card {
-        background: #14352f; color: #f3efe4; border-radius: 10px;
-        padding: 1.25rem 1.5rem; margin-bottom: 1.25rem;
-      }
-      .balance-card .label { font-size: .85rem; opacity: .75; }
-      .balance-card .amount { font-size: 2.4rem; font-weight: 700; line-height: 1.2; }
-      .balance-card .meta { font-size: .9rem; opacity: .85; margin-top: .25rem; }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
+MAX_DEPOSIT = 10000
 
-if "account_no" not in st.session_state:
-    st.session_state.account_no = None
-if "flash" not in st.session_state:
-    st.session_state.flash = None
+st.session_state.setdefault("accounts", [])
+st.session_state.setdefault("current", None)
+st.session_state.setdefault("msg", None)
+st.session_state.setdefault("deposit_amt", 0)
+st.session_state.setdefault("withdraw_amt", 0)
+
+
+# ---------- helpers ----------
+def new_account_no():
+    while True:
+        chars = (
+            random.choices(string.digits, k=3)
+            + random.choices(string.ascii_letters, k=2)
+            + random.choices("!@#$%^&*()", k=2)
+        )
+        random.shuffle(chars)
+        number = "".join(chars)
+        if all(a["accountNo."] != number for a in st.session_state.accounts):
+            return number
+
+
+def find_user(account_no, pin):
+    for a in st.session_state.accounts:
+        if a["accountNo."] == account_no and a["pin"] == pin:
+            return a
+    return None
+
+
+def current_user():
+    for a in st.session_state.accounts:
+        if a["accountNo."] == st.session_state.current:
+            return a
+    return None
 
 
 def parse_pin(text):
@@ -33,34 +55,46 @@ def parse_pin(text):
     return int(text) if text.isdigit() and len(text) == 4 else None
 
 
-def current_user():
-    if st.session_state.account_no is None:
-        return None
-    for acc in Bank.data:
-        if acc["accountNo."] == st.session_state.account_no:
-            return acc
-    st.session_state.account_no = None
-    return None
+def set_amount(key, value):
+    st.session_state[key] = value
 
 
-def balance_card(user):
-    st.markdown(
-        f"""
-        <div class="balance-card">
-          <div class="label">Available balance</div>
-          <div class="amount">₹{user['balance']:,}</div>
-          <div class="meta">{user['name']} · Account {user['accountNo.']}</div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+def do_transaction(kind):
+    user = current_user()
+    amount = int(st.session_state[f"{kind}_amt"])
+    if amount <= 0:
+        st.session_state.msg = ("error", "Enter an amount greater than 0.")
+    elif kind == "deposit" and amount > MAX_DEPOSIT:
+        st.session_state.msg = ("error", f"Deposits are limited to ₹{MAX_DEPOSIT:,} at a time.")
+    elif kind == "withdraw" and amount > user["balance"]:
+        st.session_state.msg = ("error", "Insufficient funds.")
+    else:
+        user["balance"] += amount if kind == "deposit" else -amount
+        user["history"].append(
+            {
+                "Time": datetime.now().strftime("%d %b %H:%M:%S"),
+                "Type": kind.title(),
+                "Amount": amount,
+                "Balance": user["balance"],
+            }
+        )
+        st.session_state.msg = ("success", f"{kind.title()} of ₹{amount:,} successful.")
+        st.session_state[f"{kind}_amt"] = 0
 
 
+def show_msg():
+    if st.session_state.msg:
+        level, text = st.session_state.msg
+        getattr(st, level)(text)
+        st.session_state.msg = None
+
+
+# ---------- pages ----------
 def page_create():
     st.subheader("Open an account")
     with st.form("create_form"):
         name = st.text_input("Full name")
-        age = st.number_input("Age", min_value=0, max_value=120, value=18, step=1)
+        age = st.number_input("Age", 0, 120, 18)
         contact = st.text_input("Contact number")
         email = st.text_input("Email address")
         pin_text = st.text_input("4-digit PIN", type="password", max_chars=4)
@@ -68,12 +102,11 @@ def page_create():
 
     if not submitted:
         return
-
     pin = parse_pin(pin_text)
     if not name.strip():
         st.error("Enter your name.")
     elif age < 18:
-        st.error("You must be 18 or older to open an account.")
+        st.error("You must be 18 or older.")
     elif not contact.strip().isdigit():
         st.error("Contact number must contain digits only.")
     elif "@" not in email:
@@ -81,62 +114,27 @@ def page_create():
     elif pin is None:
         st.error("PIN must be exactly 4 digits.")
     else:
-        info = {
+        acc = {
             "name": name.strip(),
             "age": int(age),
             "contact": int(contact),
             "email": email.strip(),
             "pin": pin,
-            "accountNo.": Bank.new_account_no(),
+            "accountNo.": new_account_no(),
             "balance": 0,
+            "history": [],
         }
-        Bank.data.append(info)
-        Bank.save()
-        st.success("Account created. Save your account number — you need it to sign in.")
-        st.code(info["accountNo."], language=None)
+        st.session_state.accounts.append(acc)
+        st.balloons()
+        st.success("Account created! Use this account number to sign in:")
+        st.code(acc["accountNo."], language=None)
 
 
-def page_deposit(user):
-    st.subheader("Deposit money")
-    balance_card(user)
-    with st.form("deposit_form", clear_on_submit=True):
-        amount = st.number_input(
-            f"Amount (max ₹{MAX_DEPOSIT:,} per deposit)", min_value=0, step=100
-        )
-        submitted = st.form_submit_button("Deposit", type="primary")
-    if submitted:
-        if amount <= 0:
-            st.error("Enter an amount greater than 0.")
-        elif amount > MAX_DEPOSIT:
-            st.error(f"Deposits are limited to ₹{MAX_DEPOSIT:,} at a time.")
-        else:
-            user["balance"] += int(amount)
-            Bank.save()
-            st.session_state.flash = f"Deposited ₹{int(amount):,}."
-            st.rerun()
-
-
-def page_withdraw(user):
-    st.subheader("Withdraw money")
-    balance_card(user)
-    with st.form("withdraw_form", clear_on_submit=True):
-        amount = st.number_input("Amount", min_value=0, step=100)
-        submitted = st.form_submit_button("Withdraw", type="primary")
-    if submitted:
-        if amount <= 0:
-            st.error("Enter an amount greater than 0.")
-        elif amount > user["balance"]:
-            st.error("Insufficient funds.")
-        else:
-            user["balance"] -= int(amount)
-            Bank.save()
-            st.session_state.flash = f"Withdrew ₹{int(amount):,}."
-            st.rerun()
-
-
-def page_details(user):
-    st.subheader("Account details")
-    balance_card(user)
+def page_overview(user):
+    c1, c2 = st.columns(2)
+    c1.metric("Balance", f"₹{user['balance']:,}")
+    c2.metric("Transactions", len(user["history"]))
+    st.write("**Account details**")
     st.table(
         {
             "Name": user["name"],
@@ -148,16 +146,35 @@ def page_details(user):
     )
 
 
-user = current_user()
+def page_money(user, kind):
+    st.metric("Balance", f"₹{user['balance']:,}")
+    key = f"{kind}_amt"
+    cols = st.columns(4)
+    for col, v in zip(cols, [500, 1000, 5000, 10000]):
+        col.button(f"₹{v:,}", key=f"{kind}_{v}", on_click=set_amount, args=(key, v),
+                   use_container_width=True)
+    st.number_input("Amount (₹)", min_value=0, step=100, key=key)
+    st.button(kind.title(), type="primary", on_click=do_transaction, args=(kind,))
 
+
+def page_history(user):
+    if not user["history"]:
+        st.info("No transactions yet.")
+        return
+    st.line_chart([h["Balance"] for h in user["history"]], y_label="Balance (₹)")
+    st.dataframe(user["history"][::-1], use_container_width=True, hide_index=True)
+
+
+# ---------- layout ----------
 st.title("🏦 Bank")
+user = current_user()
 
 with st.sidebar:
     st.header("Sign in")
     if user:
         st.write(f"Signed in as **{user['name']}**")
         if st.button("Sign out"):
-            st.session_state.account_no = None
+            st.session_state.current = None
             st.rerun()
     else:
         with st.form("login_form"):
@@ -166,9 +183,9 @@ with st.sidebar:
             login = st.form_submit_button("Sign in", type="primary")
         if login:
             pin = parse_pin(pin_text)
-            found = Bank.find_user(acc_no.strip(), pin) if pin is not None else None
+            found = find_user(acc_no.strip(), pin) if pin is not None else None
             if found:
-                st.session_state.account_no = found["accountNo."]
+                st.session_state.current = found["accountNo."]
                 st.rerun()
             else:
                 st.error("Account number or PIN is incorrect.")
@@ -176,18 +193,13 @@ with st.sidebar:
 if user is None:
     page_create()
 else:
-    if st.session_state.flash:
-        st.success(st.session_state.flash)
-        st.session_state.flash = None
-    page = st.radio(
-        "Menu",
-        ["Deposit", "Withdraw", "Details"],
-        horizontal=True,
-        label_visibility="collapsed",
-    )
-    if page == "Deposit":
-        page_deposit(user)
-    elif page == "Withdraw":
-        page_withdraw(user)
-    else:
-        page_details(user)
+    show_msg()
+    tabs = st.tabs(["Overview", "Deposit", "Withdraw", "History"])
+    with tabs[0]:
+        page_overview(user)
+    with tabs[1]:
+        page_money(user, "deposit")
+    with tabs[2]:
+        page_money(user, "withdraw")
+    with tabs[3]:
+        page_history(user)
